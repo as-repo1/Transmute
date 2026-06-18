@@ -44,9 +44,14 @@ data class ImageEditorState(
     val selectedImageUri: Uri? = null,
     val targetSizeKb: String = "",
     val outputFormat: String = "JPEG",
-    val cropRatio: String = "original", // original, 1:1, 4:3, 16:9, free
+    val cropRatio: String = "original", // original, 1:1, 4:3, 16:9, custom, free
+    val customWidthRatio: String = "",
+    val customHeightRatio: String = "",
+    val targetWidthPx: String = "",
+    val targetHeightPx: String = "",
     val isProcessing: Boolean = false,
-    val processingResult: String? = null
+    val processingResult: String? = null,
+    val processedImageUri: Uri? = null
 )
 
 sealed interface MainScreenUiState {
@@ -168,7 +173,7 @@ class MainScreenViewModel : ViewModel() {
 
     // Image Editor Actions
     fun setImageUri(uri: Uri?) {
-        _imageEditorState.update { it.copy(selectedImageUri = uri, processingResult = null) }
+        _imageEditorState.update { it.copy(selectedImageUri = uri, processingResult = null, processedImageUri = null) }
     }
 
     fun setImageFormat(format: String) {
@@ -183,17 +188,50 @@ class MainScreenViewModel : ViewModel() {
         _imageEditorState.update { it.copy(targetSizeKb = size) }
     }
 
+    fun setCustomWidthRatio(value: String) {
+        _imageEditorState.update { it.copy(customWidthRatio = value) }
+    }
+
+    fun setCustomHeightRatio(value: String) {
+        _imageEditorState.update { it.copy(customHeightRatio = value) }
+    }
+
+    fun setTargetWidthPx(value: String) {
+        _imageEditorState.update { it.copy(targetWidthPx = value) }
+    }
+
+    fun setTargetHeightPx(value: String) {
+        _imageEditorState.update { it.copy(targetHeightPx = value) }
+    }
+
     fun processAndSaveImage(context: Context, originalBitmap: android.graphics.Bitmap, left: Float, top: Float, right: Float, bottom: Float) {
         viewModelScope.launch(Dispatchers.IO) {
             _imageEditorState.update { it.copy(isProcessing = true, processingResult = null) }
             
             runCatching {
-                val cropped = if (_imageEditorState.value.cropRatio == "original") {
+                // 1. Crop
+                var cropped = if (_imageEditorState.value.cropRatio == "original") {
                     originalBitmap
                 } else {
                     ImageHandler.cropBitmap(originalBitmap, left, top, right, bottom)
                 }
 
+                // 2. Resize to custom length (height) and width in pixels if specified
+                val targetW = _imageEditorState.value.targetWidthPx.toIntOrNull()
+                val targetH = _imageEditorState.value.targetHeightPx.toIntOrNull()
+                if (targetW != null && targetH != null && targetW > 0 && targetH > 0) {
+                    cropped = android.graphics.Bitmap.createScaledBitmap(cropped, targetW, targetH, true)
+                } else if (targetW != null && targetW > 0) {
+                    val scale = targetW.toFloat() / cropped.width.toFloat()
+                    val targetHCalc = (cropped.height * scale).toInt().coerceAtLeast(1)
+                    cropped = android.graphics.Bitmap.createScaledBitmap(cropped, targetW, targetHCalc, true)
+                } else if (targetH != null && targetH > 0) {
+                    val scale = targetH.toFloat() / cropped.height.toFloat()
+                    val targetWCalc = (cropped.width * scale).toInt().coerceAtLeast(1)
+                    cropped = android.graphics.Bitmap.createScaledBitmap(cropped, targetWCalc, targetH, true)
+                }
+
+                // 3. Determine target file path
                 val imagesDir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "pdf2epub/images")
                 if (!imagesDir.exists()) {
                     imagesDir.mkdirs()
@@ -215,7 +253,8 @@ class MainScreenViewModel : ViewModel() {
                 _imageEditorState.update {
                     it.copy(
                         isProcessing = false,
-                        processingResult = "Saved to: Download/pdf2epub/images/$filename (${formatFileSize(destFile.length())})"
+                        processingResult = "Saved to: Download/pdf2epub/images/$filename (${formatFileSize(destFile.length())})",
+                        processedImageUri = Uri.fromFile(destFile)
                     )
                 }
             }.onFailure { throwable ->

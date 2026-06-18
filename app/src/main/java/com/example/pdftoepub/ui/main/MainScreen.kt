@@ -59,6 +59,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Scaffold
@@ -84,6 +85,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
@@ -559,31 +562,40 @@ fun ImageSuiteView(
   var bottomBound by remember(state.selectedImageUri) { mutableStateOf(1f) }
 
   // Adjust bounds when crop ratio changes
-  LaunchedEffect(state.cropRatio) {
-    when (state.cropRatio) {
-      "original" -> {
+  LaunchedEffect(state.cropRatio, state.customWidthRatio, state.customHeightRatio, bitmap) {
+    if (bitmap == null) return@LaunchedEffect
+    val bmpW = bitmap.width
+    val bmpH = bitmap.height
+    if (bmpW <= 0 || bmpH <= 0) return@LaunchedEffect
+    
+    val imageAspect = bmpW.toFloat() / bmpH.toFloat()
+    
+    val targetRatio = when (state.cropRatio) {
+      "original" -> imageAspect
+      "1:1" -> 1f
+      "4:3" -> 4f / 3f
+      "16:9" -> 16f / 9f
+      "custom" -> {
+        val w = state.customWidthRatio.toFloatOrNull() ?: 1f
+        val h = state.customHeightRatio.toFloatOrNull() ?: 1f
+        if (w > 0 && h > 0) w / h else imageAspect
+      }
+      else -> null
+    }
+    
+    if (targetRatio != null) {
+      if (targetRatio > imageAspect) {
         leftBound = 0f
         rightBound = 1f
+        val heightPct = imageAspect / targetRatio
+        topBound = (0.5f - heightPct / 2f).coerceIn(0f, 1f)
+        bottomBound = (0.5f + heightPct / 2f).coerceIn(0f, 1f)
+      } else {
         topBound = 0f
         bottomBound = 1f
-      }
-      "1:1" -> {
-        leftBound = 0.25f
-        rightBound = 0.75f
-        topBound = 0.25f
-        bottomBound = 0.75f
-      }
-      "4:3" -> {
-        leftBound = 0.2f
-        rightBound = 0.8f
-        topBound = 0.275f
-        bottomBound = 0.725f
-      }
-      "16:9" -> {
-        leftBound = 0.1f
-        rightBound = 0.9f
-        topBound = 0.325f
-        bottomBound = 0.675f
+        val widthPct = targetRatio / imageAspect
+        leftBound = (0.5f - widthPct / 2f).coerceIn(0f, 1f)
+        rightBound = (0.5f + widthPct / 2f).coerceIn(0f, 1f)
       }
     }
   }
@@ -694,23 +706,72 @@ fun ImageSuiteView(
 
           // Aspect Ratio Selector
           Text("Aspect Ratio", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-          ) {
-            listOf("original" to "Original", "1:1" to "1:1", "4:3" to "4:3", "16:9" to "16:9", "free" to "Free").forEach { (value, label) ->
-              Button(
-                onClick = { viewModel.setImageRatio(value) },
-                colors = ButtonDefaults.buttonColors(
-                  containerColor = if (state.cropRatio == value) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
-                  contentColor = if (state.cropRatio == value) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
-                ),
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(8.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp, horizontal = 2.dp)
-              ) {
-                Text(label, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              listOf("original" to "Original", "1:1" to "1:1", "4:3" to "4:3").forEach { (value, label) ->
+                Button(
+                  onClick = { viewModel.setImageRatio(value) },
+                  colors = ButtonDefaults.buttonColors(
+                    containerColor = if (state.cropRatio == value) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = if (state.cropRatio == value) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
+                  ),
+                  modifier = Modifier.weight(1f),
+                  shape = RoundedCornerShape(8.dp),
+                  contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp, horizontal = 2.dp)
+                ) {
+                  Text(label, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                }
               }
+            }
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              listOf("16:9" to "16:9", "free" to "Free", "custom" to "Custom").forEach { (value, label) ->
+                Button(
+                  onClick = { viewModel.setImageRatio(value) },
+                  colors = ButtonDefaults.buttonColors(
+                    containerColor = if (state.cropRatio == value) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = if (state.cropRatio == value) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
+                  ),
+                  modifier = Modifier.weight(1f),
+                  shape = RoundedCornerShape(8.dp),
+                  contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp, horizontal = 2.dp)
+                ) {
+                  Text(label, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                }
+              }
+            }
+          }
+
+          if (state.cropRatio == "custom") {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text("Custom Ratio Values", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+              OutlinedTextField(
+                value = state.customWidthRatio,
+                onValueChange = { viewModel.setCustomWidthRatio(it.filter { char -> char.isDigit() }) },
+                label = { Text("Width Ratio") },
+                placeholder = { Text("e.g. 3") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+              )
+              OutlinedTextField(
+                value = state.customHeightRatio,
+                onValueChange = { viewModel.setCustomHeightRatio(it.filter { char -> char.isDigit() }) },
+                label = { Text("Height Ratio") },
+                placeholder = { Text("e.g. 4") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+              )
             }
           }
 
@@ -775,6 +836,35 @@ fun ImageSuiteView(
             }
           }
 
+          // Target Dimensions (Width & Height in Pixels)
+          Column {
+            Text("Target Dimensions (Optional)", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+              OutlinedTextField(
+                value = state.targetWidthPx,
+                onValueChange = { viewModel.setTargetWidthPx(it.filter { char -> char.isDigit() }) },
+                label = { Text("Width (px)") },
+                placeholder = { Text("e.g. 1080") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+              )
+              OutlinedTextField(
+                value = state.targetHeightPx,
+                onValueChange = { viewModel.setTargetHeightPx(it.filter { char -> char.isDigit() }) },
+                label = { Text("Height (px)") },
+                placeholder = { Text("e.g. 1920") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+              )
+            }
+          }
+
           // Target Size in KB
           OutlinedTextField(
             value = state.targetSizeKb,
@@ -806,12 +896,47 @@ fun ImageSuiteView(
               colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
               modifier = Modifier.fillMaxWidth()
             ) {
-              Text(
-                text = state.processingResult ?: "",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(12.dp),
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-              )
+              Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                  text = state.processingResult ?: "",
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                
+                if (state.processedImageUri != null) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                  ) {
+                    OutlinedButton(
+                      onClick = { openEpubFile(context, state.processedImageUri) },
+                      modifier = Modifier.weight(1f),
+                      shape = RoundedCornerShape(8.dp)
+                    ) {
+                      Icon(
+                        imageVector = Icons.Default.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                      )
+                      Spacer(modifier = Modifier.width(4.dp))
+                      Text("Open Image", style = MaterialTheme.typography.labelMedium)
+                    }
+                    OutlinedButton(
+                      onClick = { shareEpubFile(context, state.processedImageUri) },
+                      modifier = Modifier.weight(1f),
+                      shape = RoundedCornerShape(8.dp)
+                    ) {
+                      Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                      )
+                      Spacer(modifier = Modifier.width(4.dp))
+                      Text("Share Image", style = MaterialTheme.typography.labelMedium)
+                    }
+                  }
+                }
+              }
             }
           }
 
@@ -1126,6 +1251,9 @@ fun openEpubFile(context: Context, uri: Uri?) {
   val mime = when (ext) {
     "pdf" -> "application/pdf"
     "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    "jpg", "jpeg" -> "image/jpeg"
+    "png" -> "image/png"
+    "webp" -> "image/webp"
     else -> "application/epub+zip"
   }
 
@@ -1185,6 +1313,9 @@ fun shareEpubFile(context: Context, uri: Uri?) {
   val mime = when (ext) {
     "pdf" -> "application/pdf"
     "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    "jpg", "jpeg" -> "image/jpeg"
+    "png" -> "image/png"
+    "webp" -> "image/webp"
     else -> "application/epub+zip"
   }
 
