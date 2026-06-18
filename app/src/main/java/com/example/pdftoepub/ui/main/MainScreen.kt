@@ -10,9 +10,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -555,6 +557,14 @@ fun ImageSuiteView(
     } else null
   }
 
+  val imageAspectRatio = remember(bitmap) {
+    if (bitmap != null && bitmap.width > 0 && bitmap.height > 0) {
+      bitmap.width.toFloat() / bitmap.height.toFloat()
+    } else {
+      1f
+    }
+  }
+
   // Local bounds for cropping (0f to 1f normalized coordinates)
   var leftBound by remember(state.selectedImageUri) { mutableStateOf(0f) }
   var rightBound by remember(state.selectedImageUri) { mutableStateOf(1f) }
@@ -647,60 +657,68 @@ fun ImageSuiteView(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(240.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+                .clip(RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center
           ) {
-            // Draw Bitmap in background
-            androidx.compose.foundation.Image(
-              bitmap = bitmap.asImageBitmap(),
-              contentDescription = "Preview",
-              modifier = Modifier.fillMaxSize(),
-              contentScale = ContentScale.Fit
-            )
+            Box(
+              modifier = Modifier
+                  .aspectRatio(imageAspectRatio)
+                  .fillMaxSize()
+            ) {
+              // Draw Bitmap in background
+              androidx.compose.foundation.Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "Preview",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.FillBounds
+              )
 
-            // Draw Dimming and Highlight Overlay on top
-            Canvas(modifier = Modifier.fillMaxSize()) {
-              val w = size.width
-              val h = size.height
-              
-              val rL = leftBound * w
-              val rT = topBound * h
-              val rR = rightBound * w
-              val rB = bottomBound * h
-              
-              val overlayColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f)
-              
-              // Top
-              drawRect(
-                color = overlayColor,
-                topLeft = androidx.compose.ui.geometry.Offset(0f, 0f),
-                size = androidx.compose.ui.geometry.Size(w, rT)
-              )
-              // Bottom
-              drawRect(
-                color = overlayColor,
-                topLeft = androidx.compose.ui.geometry.Offset(0f, rB),
-                size = androidx.compose.ui.geometry.Size(w, h - rB)
-              )
-              // Left
-              drawRect(
-                color = overlayColor,
-                topLeft = androidx.compose.ui.geometry.Offset(0f, rT),
-                size = androidx.compose.ui.geometry.Size(rL, rB - rT)
-              )
-              // Right
-              drawRect(
-                color = overlayColor,
-                topLeft = androidx.compose.ui.geometry.Offset(rR, rT),
-                size = androidx.compose.ui.geometry.Size(w - rR, rB - rT)
-              )
-              
-              // Highlight Border
-              drawRect(
-                color = androidx.compose.ui.graphics.Color.White,
-                topLeft = androidx.compose.ui.geometry.Offset(rL, rT),
-                size = androidx.compose.ui.geometry.Size(rR - rL, rB - rT),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
-              )
+              // Draw Dimming and Highlight Overlay on top
+              Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                
+                val rL = leftBound * w
+                val rT = topBound * h
+                val rR = rightBound * w
+                val rB = bottomBound * h
+                
+                val overlayColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f)
+                
+                // Top
+                drawRect(
+                  color = overlayColor,
+                  topLeft = androidx.compose.ui.geometry.Offset(0f, 0f),
+                  size = androidx.compose.ui.geometry.Size(w, rT)
+                )
+                // Bottom
+                drawRect(
+                  color = overlayColor,
+                  topLeft = androidx.compose.ui.geometry.Offset(0f, rB),
+                  size = androidx.compose.ui.geometry.Size(w, h - rB)
+                )
+                // Left
+                drawRect(
+                  color = overlayColor,
+                  topLeft = androidx.compose.ui.geometry.Offset(0f, rT),
+                  size = androidx.compose.ui.geometry.Size(rL, rB - rT)
+                )
+                // Right
+                drawRect(
+                  color = overlayColor,
+                  topLeft = androidx.compose.ui.geometry.Offset(rR, rT),
+                  size = androidx.compose.ui.geometry.Size(w - rR, rB - rT)
+                )
+                
+                // Highlight Border
+                drawRect(
+                  color = androidx.compose.ui.graphics.Color.White,
+                  topLeft = androidx.compose.ui.geometry.Offset(rL, rT),
+                  size = androidx.compose.ui.geometry.Size(rR - rL, rB - rT),
+                  style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+                )
+              }
             }
           }
 
@@ -820,8 +838,11 @@ fun ImageSuiteView(
           // Format selector
           Column {
             Text("Output Format", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-              listOf("JPEG", "PNG", "WEBP").forEach { fmt ->
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              listOf("JPEG", "JPG", "PNG", "WEBP").forEach { fmt ->
                 Row(
                   verticalAlignment = Alignment.CenterVertically,
                   modifier = Modifier.clickable { viewModel.setImageFormat(fmt) }
