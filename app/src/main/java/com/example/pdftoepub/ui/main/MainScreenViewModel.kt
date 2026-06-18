@@ -10,6 +10,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.pdftoepub.converter.DocumentToEpubConverter
+import com.example.pdftoepub.converter.ImageHandler
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,8 +35,18 @@ data class ConversionTask(
     val isCompleted: Boolean = false,
     val error: String? = null,
     val outputUri: Uri? = null,
+    val targetFormat: String = "EPUB",
     val fileSize: String = "",
     val pageCount: Int = 0
+)
+
+data class ImageEditorState(
+    val selectedImageUri: Uri? = null,
+    val targetSizeKb: String = "",
+    val outputFormat: String = "JPEG",
+    val cropRatio: String = "original", // original, 1:1, 4:3, 16:9, free
+    val isProcessing: Boolean = false,
+    val processingResult: String? = null
 )
 
 sealed interface MainScreenUiState {
@@ -61,6 +72,10 @@ class MainScreenViewModel : ViewModel() {
 
     private val _showManual = MutableStateFlow(true)
     val showManual: StateFlow<Boolean> = _showManual.asStateFlow()
+
+    // Image Editor state
+    private val _imageEditorState = MutableStateFlow(ImageEditorState())
+    val imageEditorState: StateFlow<ImageEditorState> = _imageEditorState.asStateFlow()
 
     fun loadPreferences(context: Context) {
         val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
@@ -102,7 +117,6 @@ class MainScreenViewModel : ViewModel() {
             .putString("custom_output_folder_uri", uriString)
             .apply()
         
-        // Reload history to scan files in new folder
         loadHistory(context)
     }
 
@@ -113,7 +127,6 @@ class MainScreenViewModel : ViewModel() {
             .remove("custom_output_folder_uri")
             .apply()
         
-        // Reload history to scan files in default folder
         loadHistory(context)
     }
 
@@ -124,7 +137,6 @@ class MainScreenViewModel : ViewModel() {
             .putBoolean("use_folder_icon", useFolder)
             .apply()
 
-        // Dynamically toggle activity alias
         val pm = context.packageManager
         val cockatielAlias = android.content.ComponentName(context, "com.example.pdftoepub.MainActivityCockatiel")
         val folderAlias = android.content.ComponentName(context, "com.example.pdftoepub.MainActivityFolder")
@@ -154,12 +166,72 @@ class MainScreenViewModel : ViewModel() {
         }
     }
 
+    // Image Editor Actions
+    fun setImageUri(uri: Uri?) {
+        _imageEditorState.update { it.copy(selectedImageUri = uri, processingResult = null) }
+    }
+
+    fun setImageFormat(format: String) {
+        _imageEditorState.update { it.copy(outputFormat = format) }
+    }
+
+    fun setImageRatio(ratio: String) {
+        _imageEditorState.update { it.copy(cropRatio = ratio) }
+    }
+
+    fun setTargetSizeKb(size: String) {
+        _imageEditorState.update { it.copy(targetSizeKb = size) }
+    }
+
+    fun processAndSaveImage(context: Context, originalBitmap: android.graphics.Bitmap, left: Float, top: Float, right: Float, bottom: Float) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _imageEditorState.update { it.copy(isProcessing = true, processingResult = null) }
+            
+            runCatching {
+                val cropped = if (_imageEditorState.value.cropRatio == "original") {
+                    originalBitmap
+                } else {
+                    ImageHandler.cropBitmap(originalBitmap, left, top, right, bottom)
+                }
+
+                val imagesDir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "pdf2epub/images")
+                if (!imagesDir.exists()) {
+                    imagesDir.mkdirs()
+                }
+                
+                val formatExt = when (_imageEditorState.value.outputFormat.uppercase()) {
+                    "PNG" -> "png"
+                    "WEBP" -> "webp"
+                    else -> "jpg"
+                }
+                val filename = "processed_${System.currentTimeMillis()}.$formatExt"
+                val destFile = File(imagesDir, filename)
+
+                val targetKb = _imageEditorState.value.targetSizeKb.toIntOrNull() ?: 0
+                destFile.outputStream().use { fos ->
+                    ImageHandler.compressImage(cropped, _imageEditorState.value.outputFormat, targetKb, fos)
+                }
+
+                _imageEditorState.update {
+                    it.copy(
+                        isProcessing = false,
+                        processingResult = "Saved to: Download/pdf2epub/images/$filename (${formatFileSize(destFile.length())})"
+                    )
+                }
+            }.onFailure { throwable ->
+                _imageEditorState.update {
+                    it.copy(
+                        isProcessing = false,
+                        processingResult = "Error: ${throwable.localizedMessage}"
+                    )
+                }
+            }
+        }
+    }
+
     fun loadHistory(context: Context) {
         viewModelScope.launch(Dispatchers.IO) {
-            // Read preferences first
             loadPreferences(context)
-
-            // Migrate files from legacy folders if they exist
             migrateLegacyFolders(context)
 
             val pdfDir = getPublicAppDirectory(context, "pdf")
@@ -169,30 +241,34 @@ class MainScreenViewModel : ViewModel() {
                 ext.endsWith(".pdf") || ext.endsWith(".txt") || ext.endsWith(".docx")
             } ?: emptyArray()
 
-            // Scan EPUBs in either custom SAF output folder or default epub folder
             val customUriString = _customOutputFolderUri.value
-            val epubFiles = if (customUriString != null) {
+            val outputFiles = if (customUriString != null) {
                 try {
                     val treeUri = Uri.parse(customUriString)
                     val parentDoc = DocumentFile.fromTreeUri(context, treeUri)
-                    parentDoc?.listFiles()?.filter { it.name?.lowercase()?.endsWith(".epub") == true } ?: emptyList()
+                    parentDoc?.listFiles()?.filter { doc ->
+                        val name = doc.name?.lowercase() ?: ""
+                        name.endsWith(".epub") || name.endsWith(".pdf") || name.endsWith(".docx")
+                    } ?: emptyList()
                 } catch (e: Exception) {
                     e.printStackTrace()
                     emptyList()
                 }
             } else {
                 val epubDir = getPublicAppDirectory(context, "epub")
-                (epubDir.listFiles { _, name -> name.lowercase().endsWith(".epub") } ?: emptyArray()).map {
+                (epubDir.listFiles { _, name ->
+                    val n = name.lowercase()
+                    n.endsWith(".epub") || n.endsWith(".pdf") || n.endsWith(".docx")
+                } ?: emptyArray()).map {
                     DocumentFile.fromFile(it)
                 }
             }
 
             val tasks = mutableListOf<ConversionTask>()
 
-            // 1. Process matching source documents and EPUBs
             docFiles.forEach { docFile ->
                 val baseName = docFile.nameWithoutExtension
-                val matchingEpub = epubFiles.find { it.name?.substringBeforeLast(".") == baseName }
+                val matchingOutput = outputFiles.find { it.name?.substringBeforeLast(".") == baseName }
                 val formattedSize = formatFileSize(docFile.length())
                 
                 val ext = docFile.extension.lowercase()
@@ -203,7 +279,14 @@ class MainScreenViewModel : ViewModel() {
                     else -> 0
                 }
 
-                if (matchingEpub != null) {
+                val defaultTargetFormat = when (ext) {
+                    "pdf" -> "EPUB"
+                    "docx" -> "EPUB"
+                    else -> "EPUB"
+                }
+
+                if (matchingOutput != null) {
+                    val outputExt = matchingOutput.name?.substringAfterLast(".")?.uppercase() ?: "EPUB"
                     tasks.add(
                         ConversionTask(
                             inputUri = Uri.fromFile(docFile),
@@ -211,7 +294,8 @@ class MainScreenViewModel : ViewModel() {
                             progress = 1.0f,
                             status = "Completed",
                             isCompleted = true,
-                            outputUri = matchingEpub.uri,
+                            outputUri = matchingOutput.uri,
+                            targetFormat = outputExt,
                             fileSize = formattedSize,
                             pageCount = pages
                         )
@@ -223,6 +307,7 @@ class MainScreenViewModel : ViewModel() {
                             name = docFile.name,
                             progress = 0.0f,
                             status = "Pending",
+                            targetFormat = defaultTargetFormat,
                             fileSize = formattedSize,
                             pageCount = pages
                         )
@@ -230,20 +315,23 @@ class MainScreenViewModel : ViewModel() {
                 }
             }
 
-            // 2. Process orphaned EPUBs
-            epubFiles.forEach { epubFile ->
-                val epubName = epubFile.name ?: "document.epub"
-                val baseName = epubName.substringBeforeLast(".")
+            // Orphaned outputs
+            outputFiles.forEach { outputFile ->
+                val outName = outputFile.name ?: "document.epub"
+                val baseName = outName.substringBeforeLast(".")
                 val matchingDoc = docFiles.find { it.nameWithoutExtension == baseName }
                 if (matchingDoc == null) {
+                    val outputExt = outName.substringAfterLast(".").uppercase()
+                    val inputExt = if (outputExt == "DOCX") "pdf" else "docx"
                     tasks.add(
                         ConversionTask(
                             inputUri = Uri.EMPTY,
-                            name = baseName + ".pdf",
+                            name = "$baseName.$inputExt",
                             progress = 1.0f,
                             status = "Completed",
                             isCompleted = true,
-                            outputUri = epubFile.uri,
+                            outputUri = outputFile.uri,
+                            targetFormat = outputExt,
                             fileSize = "N/A",
                             pageCount = 0
                         )
@@ -252,6 +340,12 @@ class MainScreenViewModel : ViewModel() {
             }
 
             _uiState.update { MainScreenUiState.Success(tasks) }
+        }
+    }
+
+    fun setTargetFormat(taskId: String, format: String) {
+        updateTask(taskId) {
+            it.copy(targetFormat = format)
         }
     }
 
@@ -279,9 +373,16 @@ class MainScreenViewModel : ViewModel() {
                         else -> 0
                     }
                     
+                    val defaultTargetFormat = when (extension) {
+                        "pdf" -> "EPUB"
+                        "docx" -> "EPUB"
+                        else -> "EPUB"
+                    }
+
                     ConversionTask(
                         inputUri = Uri.fromFile(destFile),
                         name = cleanName,
+                        targetFormat = defaultTargetFormat,
                         fileSize = formattedSize,
                         pageCount = pages
                     )
@@ -310,7 +411,8 @@ class MainScreenViewModel : ViewModel() {
                     it.copy(isRunning = true, status = "Initializing...")
                 }
 
-                val cleanName = task.name.substringBeforeLast(".") + ".epub"
+                val targetExt = task.targetFormat.lowercase()
+                val cleanName = task.name.substringBeforeLast(".") + "." + targetExt
                 val baseTitle = task.name.substringBeforeLast(".")
 
                 val customUriString = _customOutputFolderUri.value
@@ -321,9 +423,9 @@ class MainScreenViewModel : ViewModel() {
                         val existingFile = parentDoc?.findFile(cleanName)
                         val targetDoc = if (existingFile != null) {
                             existingFile.delete()
-                            parentDoc.createFile("application/epub+zip", cleanName)
+                            parentDoc.createFile(getMimeTypeForFormat(targetExt), cleanName)
                         } else {
-                            parentDoc?.createFile("application/epub+zip", cleanName)
+                            parentDoc?.createFile(getMimeTypeForFormat(targetExt), cleanName)
                         }
                         val uri = targetDoc?.uri ?: throw java.io.IOException("Failed to create SAF document")
                         val stream = context.contentResolver.openOutputStream(uri) 
@@ -349,8 +451,9 @@ class MainScreenViewModel : ViewModel() {
                 val (targetUri, outputStream) = outputStreamResult.getOrThrow()
 
                 val extension = task.name.substringAfterLast(".").lowercase()
-                val result = when (extension) {
-                    "pdf" -> DocumentToEpubConverter.convertPdf(
+                
+                val result = when {
+                    extension == "pdf" && targetExt == "epub" -> DocumentToEpubConverter.convertPdf(
                         context = context,
                         inputUri = task.inputUri,
                         outputStream = outputStream,
@@ -361,7 +464,7 @@ class MainScreenViewModel : ViewModel() {
                             }
                         }
                     )
-                    "txt" -> DocumentToEpubConverter.convertTxt(
+                    extension == "txt" && targetExt == "epub" -> DocumentToEpubConverter.convertTxt(
                         context = context,
                         inputUri = task.inputUri,
                         outputStream = outputStream,
@@ -372,7 +475,7 @@ class MainScreenViewModel : ViewModel() {
                             }
                         }
                     )
-                    "docx" -> DocumentToEpubConverter.convertDocx(
+                    extension == "docx" && targetExt == "epub" -> DocumentToEpubConverter.convertDocx(
                         context = context,
                         inputUri = task.inputUri,
                         outputStream = outputStream,
@@ -383,7 +486,27 @@ class MainScreenViewModel : ViewModel() {
                             }
                         }
                     )
-                    else -> Result.failure<Unit>(IllegalArgumentException("Unsupported format: $extension"))
+                    extension == "docx" && targetExt == "pdf" -> DocumentToEpubConverter.convertDocxToPdf(
+                        context = context,
+                        inputUri = task.inputUri,
+                        outputStream = outputStream,
+                        onProgress = { progress: Float, status: String ->
+                            updateTask(task.id) {
+                                it.copy(progress = progress, status = status)
+                            }
+                        }
+                    )
+                    extension == "pdf" && targetExt == "docx" -> DocumentToEpubConverter.convertPdfToDocx(
+                        context = context,
+                        inputUri = task.inputUri,
+                        outputStream = outputStream,
+                        onProgress = { progress: Float, status: String ->
+                            updateTask(task.id) {
+                                it.copy(progress = progress, status = status)
+                            }
+                        }
+                    )
+                    else -> Result.failure(IllegalArgumentException("Unsupported format conversion from $extension to $targetExt"))
                 }
 
                 result.fold(
@@ -415,6 +538,14 @@ class MainScreenViewModel : ViewModel() {
             
             activeJobs[task.id] = job
             job.invokeOnCompletion { activeJobs.remove(task.id) }
+        }
+    }
+
+    private fun getMimeTypeForFormat(format: String): String {
+        return when (format.lowercase()) {
+            "pdf" -> "application/pdf"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            else -> "application/epub+zip"
         }
     }
 
@@ -450,7 +581,6 @@ class MainScreenViewModel : ViewModel() {
             var updatedInputUri = task.inputUri
             var updatedOutputUri = task.outputUri
             
-            // Rename Source document
             if (task.inputUri.scheme == "file") {
                 val oldDocFile = File(task.inputUri.path ?: "")
                 if (oldDocFile.exists()) {
@@ -461,16 +591,13 @@ class MainScreenViewModel : ViewModel() {
                 }
             }
             
-            // Rename Converted EPUB
             if (task.outputUri != null) {
+                val targetExt = task.targetFormat.lowercase()
                 if (task.outputUri.scheme == "content") {
                     try {
                         val docFile = DocumentFile.fromSingleUri(context, task.outputUri)
                         if (docFile != null && docFile.exists()) {
-                            if (docFile.renameTo("$newBaseName.epub")) {
-                                // Re-resolve URI after rename if possible, or keep original SAF Uri
-                                // Usually the SAF Uri remains the same but points to the renamed file
-                            }
+                            docFile.renameTo("$newBaseName.$targetExt")
                         }
                     } catch (e: Exception) {
                         e.printStackTrace()
@@ -478,7 +605,7 @@ class MainScreenViewModel : ViewModel() {
                 } else if (task.outputUri.scheme == "file") {
                     val oldEpubFile = File(task.outputUri.path ?: "")
                     if (oldEpubFile.exists()) {
-                        val newEpubFile = File(oldEpubFile.parentFile, "$newBaseName.epub")
+                        val newEpubFile = File(oldEpubFile.parentFile, "$newBaseName.$targetExt")
                         if (oldEpubFile.renameTo(newEpubFile)) {
                             updatedOutputUri = Uri.fromFile(newEpubFile)
                         }
@@ -498,7 +625,6 @@ class MainScreenViewModel : ViewModel() {
 
     fun clearTasks(context: Context) {
         viewModelScope.launch(Dispatchers.IO) {
-            // Cancel active jobs first
             activeJobs.forEach { (_, job) -> job.cancel() }
             activeJobs.clear()
 
@@ -522,7 +648,6 @@ class MainScreenViewModel : ViewModel() {
     }
 
     fun removeTask(context: Context, taskId: String) {
-        // Cancel if running
         cancelConversion(taskId)
         
         _uiState.update { state ->

@@ -13,6 +13,12 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.util.zip.ZipInputStream
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
+import android.graphics.pdf.PdfDocument
+import android.graphics.Paint
+import android.graphics.Color
+
 
 object DocumentToEpubConverter {
 
@@ -207,6 +213,179 @@ object DocumentToEpubConverter {
     }
 
     private fun escapeHtml(text: String): String {
+        return text.replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+            .replace("'", "&apos;")
+    }
+
+    suspend fun convertDocxToPdf(
+        context: Context,
+        inputUri: Uri,
+        outputStream: java.io.OutputStream,
+        onProgress: (progress: Float, status: String) -> Unit
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            onProgress(0.0f, "Reading DOCX document...")
+            val contentResolver = context.contentResolver
+            val inputStream: InputStream = contentResolver.openInputStream(inputUri)
+                ?: throw IllegalArgumentException("Could not open input stream for URI: $inputUri")
+
+            val paragraphs = mutableListOf<String>()
+            val zip = ZipInputStream(inputStream)
+            try {
+                var entry = zip.nextEntry
+                var found = false
+                while (entry != null) {
+                    if (entry.name == "word/document.xml") {
+                        found = true
+                        onProgress(0.2f, "Parsing Word document XML content...")
+                        paragraphs.addAll(parseDocumentXml(zip))
+                        break
+                    }
+                    entry = zip.nextEntry
+                }
+                if (!found) {
+                    throw IllegalStateException("Invalid Word document: word/document.xml entry not found.")
+                }
+            } finally {
+                zip.close()
+            }
+
+            onProgress(0.5f, "Generating PDF document...")
+            val pdfDoc = PdfDocument()
+            var pageNumber = 1
+            var pageInfo = PdfDocument.PageInfo.Builder(595, 842, pageNumber).create()
+            var page = pdfDoc.startPage(pageInfo)
+            var canvas = page.canvas
+            
+            val paint = Paint().apply {
+                textSize = 12f
+                color = Color.BLACK
+                isAntiAlias = true
+            }
+
+            val margin = 50f
+            val maxWidth = 595f - 2 * margin
+            var y = margin + 20f
+            val lineHeight = paint.fontSpacing
+
+            paragraphs.forEach { para ->
+                val lines = wrapText(para, paint, maxWidth)
+                lines.forEach { line ->
+                    if (y + lineHeight > 842f - margin) {
+                        pdfDoc.finishPage(page)
+                        pageNumber++
+                        pageInfo = PdfDocument.PageInfo.Builder(595, 842, pageNumber).create()
+                        page = pdfDoc.startPage(pageInfo)
+                        canvas = page.canvas
+                        y = margin + 20f
+                    }
+                    canvas.drawText(line, margin, y, paint)
+                    y += lineHeight
+                }
+                y += lineHeight * 0.5f // Paragraph spacing
+            }
+
+            pdfDoc.finishPage(page)
+            
+            onProgress(0.9f, "Writing PDF file...")
+            outputStream.use { os ->
+                pdfDoc.writeTo(os)
+            }
+            pdfDoc.close()
+            onProgress(1.0f, "Conversion complete!")
+        }
+    }
+
+    suspend fun convertPdfToDocx(
+        context: Context,
+        inputUri: Uri,
+        outputStream: java.io.OutputStream,
+        onProgress: (progress: Float, status: String) -> Unit
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            onProgress(0.0f, "Opening PDF document...")
+            val contentResolver = context.contentResolver
+            val inputStream: InputStream = contentResolver.openInputStream(inputUri)
+                ?: throw IllegalArgumentException("Could not open input stream for URI: $inputUri")
+
+            var document: PDDocument? = null
+            try {
+                document = PDDocument.load(inputStream)
+                onProgress(0.3f, "Extracting text from PDF...")
+                val stripper = PDFTextStripper()
+                val text = stripper.getText(document)
+                
+                onProgress(0.6f, "Structuring paragraphs...")
+                val paragraphs = text.split(Regex("\n\n+")).map { it.trim() }.filter { it.isNotEmpty() }
+                
+                onProgress(0.8f, "Writing DOCX package...")
+                writeDocx(outputStream, paragraphs)
+                onProgress(1.0f, "Conversion complete!")
+            } finally {
+                document?.close()
+                try {
+                    inputStream.close()
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private fun wrapText(text: String, paint: Paint, maxWidth: Float): List<String> {
+        val words = text.split(" ")
+        val lines = mutableListOf<String>()
+        val currentLine = StringBuilder()
+        for (word in words) {
+            val testLine = if (currentLine.isEmpty()) word else "$currentLine $word"
+            if (paint.measureText(testLine) <= maxWidth) {
+                currentLine.append(if (currentLine.isEmpty()) "" else " ").append(word)
+            } else {
+                if (currentLine.isNotEmpty()) {
+                    lines.add(currentLine.toString())
+                    currentLine.clear()
+                }
+                currentLine.append(word)
+            }
+        }
+        if (currentLine.isNotEmpty()) {
+            lines.add(currentLine.toString())
+        }
+        return lines
+    }
+
+    private fun writeDocx(outputStream: java.io.OutputStream, paragraphs: List<String>) {
+        val zip = java.util.zip.ZipOutputStream(outputStream)
+        
+        // Write [Content_Types].xml
+        zip.putNextEntry(java.util.zip.ZipEntry("[Content_Types].xml"))
+        val contentTypes = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"""
+        zip.write(contentTypes.toByteArray(Charsets.UTF_8))
+        zip.closeEntry()
+        
+        // Write _rels/.rels
+        zip.putNextEntry(java.util.zip.ZipEntry("_rels/.rels"))
+        val rels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"""
+        zip.write(rels.toByteArray(Charsets.UTF_8))
+        zip.closeEntry()
+        
+        // Write word/document.xml
+        zip.putNextEntry(java.util.zip.ZipEntry("word/document.xml"))
+        val docXml = buildString {
+            append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>""")
+            paragraphs.forEach { para ->
+                append("<w:p><w:r><w:t>${escapeXml(para)}</w:t></w:r></w:p>")
+            }
+            append("""</w:body></w:document>""")
+        }
+        zip.write(docXml.toByteArray(Charsets.UTF_8))
+        zip.closeEntry()
+        
+        zip.close()
+    }
+
+    private fun escapeXml(text: String): String {
         return text.replace("&", "&amp;")
             .replace("<", "&lt;")
             .replace(">", "&gt;")
