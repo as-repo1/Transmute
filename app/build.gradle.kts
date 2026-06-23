@@ -5,10 +5,10 @@ plugins {
 }
 
 android {
-    namespace = "com.example.pdftoepub"
+    namespace = "com.example.transmute"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.example.pdftoepub"
+        applicationId = "com.example.transmute"
         minSdk = 24
         targetSdk = 36
         versionCode = 1

@@ -1,4 +1,4 @@
-package com.example.pdftoepub.theme
+package com.example.transmute.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle

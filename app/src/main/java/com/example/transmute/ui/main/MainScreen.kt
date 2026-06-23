@@ -1,4 +1,4 @@
-package com.example.pdftoepub.ui.main
+package com.example.transmute.ui.main
 
 import android.content.Context
 import android.content.Intent
@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,11 +27,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Close
@@ -41,7 +45,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -62,7 +66,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -80,6 +83,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -148,7 +152,7 @@ fun MainScreen(
   val pdfPickerLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.OpenMultipleDocuments()
   ) { uris ->
-    if (uris != null && uris.isNotEmpty()) {
+    if (uris.isNotEmpty()) {
       viewModel.addPdfFiles(context, uris)
     }
   }
@@ -161,12 +165,20 @@ fun MainScreen(
     }
   }
 
+  val backgroundBrush = androidx.compose.ui.graphics.Brush.linearGradient(
+    colors = listOf(
+      MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+      MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f)
+    )
+  )
+
   Scaffold(
+    containerColor = androidx.compose.ui.graphics.Color.Transparent,
     topBar = {
       TopAppBar(
         title = {
           Text(
-            text = "PDF to EPUB Converter",
+            text = "Transmute",
             fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.titleLarge
           )
@@ -177,13 +189,16 @@ fun MainScreen(
           }
         },
         colors = TopAppBarDefaults.topAppBarColors(
-          containerColor = MaterialTheme.colorScheme.primaryContainer,
-          titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+          containerColor = androidx.compose.ui.graphics.Color.Transparent,
+          titleContentColor = MaterialTheme.colorScheme.onBackground
         )
       )
     },
     bottomBar = {
-      NavigationBar {
+      NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+        tonalElevation = 0.dp
+      ) {
         NavigationBarItem(
           selected = activeTab == "documents",
           onClick = { activeTab = "documents" },
@@ -198,7 +213,10 @@ fun MainScreen(
         )
       }
     },
-    modifier = modifier.fillMaxSize()
+    modifier = modifier
+        .fillMaxSize()
+        .background(MaterialTheme.colorScheme.background)
+        .background(backgroundBrush)
   ) { paddingValues ->
     Box(
       modifier = Modifier
@@ -392,7 +410,7 @@ fun MainScreen(
         title = { Text("Instruction Manual") },
         text = {
           Text(
-            "Welcome to PDF to EPUB Converter!\n\n" +
+            "Welcome to Transmute!\n\n" +
             "1. Tap 'Add Documents' to select PDF, TXT, or DOCX files.\n" +
             "2. Under pending documents, choose your target format (EPUB, PDF, or DOCX) where supported.\n" +
             "3. Tap 'Convert All' to start converting.\n" +
@@ -425,6 +443,10 @@ fun MainScreen(
       val themeMode by viewModel.themeMode.collectAsState()
       val useFolderIcon by viewModel.useFolderIcon.collectAsState()
       val customOutputFolderUri by viewModel.customOutputFolderUri.collectAsState()
+      val accentTheme by viewModel.accentTheme.collectAsState()
+      val defaultImageFormat by viewModel.defaultImageFormat.collectAsState()
+      val defaultImageSizeKb by viewModel.defaultImageSizeKb.collectAsState()
+      val autoOpenFiles by viewModel.autoOpenFiles.collectAsState()
 
       val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -436,85 +458,217 @@ fun MainScreen(
 
       AlertDialog(
         onDismissRequest = { showSettingsDialog = false },
-        title = { Text("Settings") },
+        title = { 
+          Text(
+            text = "Advanced Settings", 
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleLarge
+          ) 
+        },
         text = {
           Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
           ) {
-            Text("Theme", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Column(
-              verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-              listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (value, label) ->
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  modifier = Modifier
-                      .fillMaxWidth()
-                      .clickable { viewModel.setThemeMode(context, value) }
-                      .padding(vertical = 4.dp)
-                ) {
-                  RadioButton(
-                    selected = themeMode == value,
-                    onClick = { viewModel.setThemeMode(context, value) }
-                  )
-                  Spacer(modifier = Modifier.width(8.dp))
-                  Text(label, style = MaterialTheme.typography.bodyMedium)
+            // --- APPEARANCE SECTION ---
+            Text("Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            
+            // Accent Color Dots Row
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              Text("Accent Color Palette", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+              ) {
+                listOf(
+                  "violet" to androidx.compose.ui.graphics.Color(0xFF9D66FF),
+                  "cyan" to androidx.compose.ui.graphics.Color(0xFF00E5FF),
+                  "gold" to androidx.compose.ui.graphics.Color(0xFFFFB300),
+                  "emerald" to androidx.compose.ui.graphics.Color(0xFF00E676)
+                ).forEach { (themeId, color) ->
+                  Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(color)
+                        .border(
+                          width = if (accentTheme == themeId) 2.5.dp else 1.dp,
+                          color = if (accentTheme == themeId) MaterialTheme.colorScheme.onSurface else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.5f),
+                          shape = CircleShape
+                        )
+                        .clickable { viewModel.setAccentTheme(context, themeId) },
+                    contentAlignment = Alignment.Center
+                  ) {
+                    if (accentTheme == themeId) {
+                      Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = androidx.compose.ui.graphics.Color.Black,
+                        modifier = Modifier.size(16.dp)
+                      )
+                    }
+                  }
                 }
               }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            // Theme selection
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Text("Theme Mode", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (value, label) ->
+                  Button(
+                    onClick = { viewModel.setThemeMode(context, value) },
+                    colors = ButtonDefaults.buttonColors(
+                      containerColor = if (themeMode == value) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+                      contentColor = if (themeMode == value) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
+                    ),
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp, horizontal = 2.dp)
+                  ) {
+                    Text(label, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                  }
+                }
+              }
+            }
 
-            Text("App Icon", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            // Premium Icon toggle
             Row(
               verticalAlignment = Alignment.CenterVertically,
               modifier = Modifier.fillMaxWidth()
             ) {
-              Text("Use Premium Folder Icon", modifier = Modifier.weight(1f))
+              Column(modifier = Modifier.weight(1f)) {
+                Text("Premium App Icon", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                Text("Use folder icon instead of standard bird", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              }
               Switch(
                 checked = useFolderIcon,
                 onCheckedChange = { viewModel.setUseFolderIcon(context, it) }
               )
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(1.dp).fillMaxWidth().background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f)))
 
-            Text("Output Location", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(
-              text = if (customOutputFolderUri != null) {
-                val uri = Uri.parse(customOutputFolderUri)
-                uri.path ?: "Custom Folder"
-              } else {
-                "Default (Downloads/pdf2epub/epub)"
-              },
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            // --- CONVERSION DEFAULTS ---
+            Text("Image Suite Defaults", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-              Button(
-                onClick = { folderPickerLauncher.launch(null) },
-                modifier = Modifier.weight(1f)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              Text("Default Output Format", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
               ) {
-                Text("Choose Folder")
-              }
-              if (customOutputFolderUri != null) {
-                TextButton(
-                  onClick = { viewModel.clearCustomOutputFolder(context) }
-                ) {
-                  Text("Reset")
+                listOf("JPEG", "JPG", "PNG", "WEBP").forEach { fmt ->
+                  Button(
+                    onClick = { viewModel.setDefaultImageFormat(context, fmt) },
+                    colors = ButtonDefaults.buttonColors(
+                      containerColor = if (defaultImageFormat == fmt) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+                      contentColor = if (defaultImageFormat == fmt) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
+                    ),
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp, horizontal = 2.dp)
+                  ) {
+                    Text(fmt, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                  }
                 }
               }
+            }
+
+            OutlinedTextField(
+              value = defaultImageSizeKb,
+              onValueChange = { viewModel.setDefaultImageSizeKb(context, it.filter { char -> char.isDigit() }) },
+              label = { Text("Default Size (KB)") },
+              placeholder = { Text("Optional: e.g. 200") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+              suffix = { Text("KB") }
+            )
+
+            Spacer(modifier = Modifier.height(1.dp).fillMaxWidth().background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f)))
+
+            // --- FILE AUTOMATION ---
+            Text("Automation & Storage", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text("Auto-Open Files", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                Text("Automatically view file upon successful conversion", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              }
+              Switch(
+                checked = autoOpenFiles,
+                onCheckedChange = { viewModel.setAutoOpenFiles(context, it) }
+              )
+            }
+
+            // Output location chooser
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Text("Default Output Directory", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+              Text(
+                text = if (customOutputFolderUri != null) {
+                  val uri = Uri.parse(customOutputFolderUri)
+                  uri.path ?: "Custom Folder"
+                } else {
+                  "Downloads/Transmute/documents"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+              
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                OutlinedButton(
+                  onClick = { folderPickerLauncher.launch(null) },
+                  modifier = Modifier.weight(1f),
+                  shape = RoundedCornerShape(8.dp)
+                ) {
+                  Text("Change Folder", style = MaterialTheme.typography.labelMedium)
+                }
+                if (customOutputFolderUri != null) {
+                  TextButton(
+                    onClick = { viewModel.clearCustomOutputFolder(context) }
+                  ) {
+                    Text("Reset", color = MaterialTheme.colorScheme.error)
+                  }
+                }
+              }
+            }
+
+            Spacer(modifier = Modifier.height(1.dp).fillMaxWidth().background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f)))
+
+            // --- MAINTENANCE ---
+            Text("Maintenance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            
+            OutlinedButton(
+              onClick = { 
+                viewModel.clearTasks(context)
+                Toast.makeText(context, "History cleared successfully", Toast.LENGTH_SHORT).show()
+              },
+              modifier = Modifier.fillMaxWidth(),
+              shape = RoundedCornerShape(8.dp),
+              colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+            ) {
+              Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+              Spacer(Modifier.width(6.dp))
+              Text("Clear Conversion History Cache")
             }
           }
         },
         confirmButton = {
           Button(onClick = { showSettingsDialog = false }) {
-            Text("Close")
+            Text("Done")
           }
         }
       )
@@ -619,8 +773,9 @@ fun ImageSuiteView(
   ) {
     if (state.selectedImageUri == null || bitmap == null) {
       Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+        modifier = Modifier.fillMaxWidth().glassmorphic(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
       ) {
         Column(
           modifier = Modifier.padding(32.dp),
@@ -647,8 +802,9 @@ fun ImageSuiteView(
     } else {
       // Image selected: show preview with crop border and cropping tools
       Card(
-        modifier = Modifier.fillMaxWidth(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        modifier = Modifier.fillMaxWidth().glassmorphic(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Text("Cropping Preview", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
@@ -828,9 +984,10 @@ fun ImageSuiteView(
         }
       }
 
-      // Compression options card
       Card(
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().glassmorphic(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
           Text("Compression Constraints", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -839,19 +996,30 @@ fun ImageSuiteView(
           Column {
             Text("Output Format", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
             Row(
-              horizontalArrangement = Arrangement.spacedBy(12.dp),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
               modifier = Modifier.fillMaxWidth()
             ) {
               listOf("JPEG", "JPG", "PNG", "WEBP").forEach { fmt ->
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  modifier = Modifier.clickable { viewModel.setImageFormat(fmt) }
+                val isSelected = state.outputFormat == fmt
+                Box(
+                  modifier = Modifier
+                      .weight(1f)
+                      .clip(RoundedCornerShape(8.dp))
+                      .background(
+                        if (isSelected) MaterialTheme.colorScheme.primary 
+                        else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
+                      )
+                      .clickable { viewModel.setImageFormat(fmt) }
+                      .padding(vertical = 8.dp),
+                  contentAlignment = Alignment.Center
                 ) {
-                  RadioButton(
-                    selected = state.outputFormat == fmt,
-                    onClick = { viewModel.setImageFormat(fmt) }
+                  Text(
+                    text = fmt,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary 
+                            else MaterialTheme.colorScheme.onSurfaceVariant
                   )
-                  Text(fmt, style = MaterialTheme.typography.bodyMedium)
                 }
               }
             }
@@ -914,14 +1082,15 @@ fun ImageSuiteView(
 
           if (state.processingResult != null) {
             Card(
-              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-              modifier = Modifier.fillMaxWidth()
+              modifier = Modifier.fillMaxWidth().glassmorphic(),
+              elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+              colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
             ) {
               Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                   text = state.processingResult ?: "",
                   style = MaterialTheme.typography.bodyMedium,
-                  color = MaterialTheme.colorScheme.onPrimaryContainer
+                  color = MaterialTheme.colorScheme.primary
                 )
                 
                 if (state.processedImageUri != null) {
@@ -935,7 +1104,7 @@ fun ImageSuiteView(
                       shape = RoundedCornerShape(8.dp)
                     ) {
                       Icon(
-                        imageVector = Icons.Default.OpenInNew,
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                       )
@@ -1010,7 +1179,7 @@ fun EmptyStateView(
           color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-          text = "Select one or multiple files (PDF, TXT, or DOCX) to convert them. Converted files are saved in the public Downloads/pdf2epub/epub folder.",
+          text = "Select one or multiple files (PDF, TXT, or DOCX) to convert them. Converted files are saved in the public Downloads/Transmute/documents folder.",
           style = MaterialTheme.typography.bodyMedium,
           textAlign = TextAlign.Center,
           color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
@@ -1041,10 +1210,10 @@ fun TaskItemRow(
   var showMenu by remember { mutableStateOf(false) }
 
   Card(
-    modifier = modifier.fillMaxWidth(),
-    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    modifier = modifier.fillMaxWidth().glassmorphic(),
+    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     colors = CardDefaults.cardColors(
-      containerColor = MaterialTheme.colorScheme.surface
+      containerColor = androidx.compose.ui.graphics.Color.Transparent
     )
   ) {
     Column(
@@ -1117,15 +1286,25 @@ fun TaskItemRow(
                 Text("Convert to:", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
                 val formats = if (extension == "pdf") listOf("EPUB", "DOCX") else listOf("EPUB", "PDF")
                 formats.forEach { format ->
-                  Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable { onFormatChange(format) }
+                  val isSelected = task.targetFormat == format
+                  Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                          if (isSelected) MaterialTheme.colorScheme.primary 
+                          else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
+                        )
+                        .clickable { onFormatChange(format) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
                   ) {
-                    RadioButton(
-                      selected = task.targetFormat == format,
-                      onClick = { onFormatChange(format) }
+                    Text(
+                      text = format,
+                      style = MaterialTheme.typography.bodySmall,
+                      fontWeight = FontWeight.Bold,
+                      color = if (isSelected) MaterialTheme.colorScheme.onPrimary 
+                              else MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(format, style = MaterialTheme.typography.bodySmall)
                   }
                 }
               }
@@ -1157,7 +1336,7 @@ fun TaskItemRow(
                 modifier = Modifier.size(40.dp)
               ) {
                 Icon(
-                  imageVector = Icons.Default.OpenInNew,
+                  imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                   contentDescription = "Open converted file",
                   tint = MaterialTheme.colorScheme.primary
                 )
@@ -1261,7 +1440,7 @@ fun openEpubFile(context: Context, uri: Uri?) {
     val path = uri.path ?: return
     FileProvider.getUriForFile(
       context,
-      "com.example.pdftoepub.fileprovider",
+      "com.example.transmute.fileprovider",
       File(path)
     )
   } else {
@@ -1295,7 +1474,7 @@ fun openFolderLocation(context: Context, customFolderUriString: String?) {
     if (customFolderUriString != null) {
       setDataAndType(Uri.parse(customFolderUriString), "vnd.android.document/directory")
     } else {
-      val primaryUri = Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2Fpdf2epub%2Fepub")
+      val primaryUri = Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2FTransmute%2Fdocuments")
       setDataAndType(primaryUri, "vnd.android.document/directory")
     }
     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -1312,7 +1491,7 @@ fun openFolderLocation(context: Context, customFolderUriString: String?) {
       }
       context.startActivity(fallbackIntent)
     } catch (e2: Exception) {
-      Toast.makeText(context, "Saved in Download/pdf2epub/epub", Toast.LENGTH_LONG).show()
+      Toast.makeText(context, "Saved in Download/Transmute/documents", Toast.LENGTH_LONG).show()
     }
   }
 }
@@ -1323,7 +1502,7 @@ fun shareEpubFile(context: Context, uri: Uri?) {
     val path = uri.path ?: return
     FileProvider.getUriForFile(
       context,
-      "com.example.pdftoepub.fileprovider",
+      "com.example.transmute.fileprovider",
       File(path)
     )
   } else {
@@ -1357,7 +1536,7 @@ fun shareMultipleEpubFiles(context: Context, uris: List<Uri>) {
       val path = uri.path ?: continue
       FileProvider.getUriForFile(
         context,
-        "com.example.pdftoepub.fileprovider",
+        "com.example.transmute.fileprovider",
         File(path)
       )
     } else {
@@ -1373,4 +1552,24 @@ fun shareMultipleEpubFiles(context: Context, uris: List<Uri>) {
     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
   }
   context.startActivity(Intent.createChooser(intent, "Share Files"))
+}
+
+fun Modifier.glassmorphic(
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(16.dp)
+): Modifier = composed {
+    val isLight = MaterialTheme.colorScheme.background.red > 0.5f
+    val bgColor = if (isLight) {
+        androidx.compose.ui.graphics.Color(0xB3FFFFFF) // 70% opacity white
+    } else {
+        androidx.compose.ui.graphics.Color(0x73141226) // obsidian glassy
+    }
+    val borderColor = if (isLight) {
+        androidx.compose.ui.graphics.Color(0x40FFFFFF)
+    } else {
+        androidx.compose.ui.graphics.Color(0x20FFFFFF)
+    }
+    this
+        .clip(shape)
+        .background(bgColor)
+        .border(1.dp, borderColor, shape)
 }

@@ -1,4 +1,4 @@
-package com.example.pdftoepub
+package com.example.transmute
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -8,7 +8,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
-import com.example.pdftoepub.ui.main.MainScreen
+import com.example.transmute.ui.main.MainScreen
 
 import android.net.Uri
 
@@ -25,7 +25,7 @@ fun MainNavigation(intentPdfUri: Uri? = null) {
           MainScreen(
             intentPdfUri = intentPdfUri,
             onItemClick = { navKey -> backStack.add(navKey) },
-            modifier = Modifier.safeDrawingPadding().padding(16.dp)
+            modifier = Modifier
           )
         }
       },

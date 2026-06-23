@@ -1,4 +1,4 @@
-package com.example.pdftoepub.ui.main
+package com.example.transmute.ui.main
 
 import android.content.Context
 import android.content.Intent
@@ -9,8 +9,8 @@ import android.util.Xml
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.pdftoepub.converter.DocumentToEpubConverter
-import com.example.pdftoepub.converter.ImageHandler
+import com.example.transmute.converter.DocumentToEpubConverter
+import com.example.transmute.converter.ImageHandler
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -78,6 +78,18 @@ class MainScreenViewModel : ViewModel() {
     private val _showManual = MutableStateFlow(true)
     val showManual: StateFlow<Boolean> = _showManual.asStateFlow()
 
+    private val _accentTheme = MutableStateFlow("violet")
+    val accentTheme: StateFlow<String> = _accentTheme.asStateFlow()
+
+    private val _defaultImageFormat = MutableStateFlow("JPEG")
+    val defaultImageFormat: StateFlow<String> = _defaultImageFormat.asStateFlow()
+
+    private val _defaultImageSizeKb = MutableStateFlow("")
+    val defaultImageSizeKb: StateFlow<String> = _defaultImageSizeKb.asStateFlow()
+
+    private val _autoOpenFiles = MutableStateFlow(false)
+    val autoOpenFiles: StateFlow<Boolean> = _autoOpenFiles.asStateFlow()
+
     // Image Editor state
     private val _imageEditorState = MutableStateFlow(ImageEditorState())
     val imageEditorState: StateFlow<ImageEditorState> = _imageEditorState.asStateFlow()
@@ -88,6 +100,18 @@ class MainScreenViewModel : ViewModel() {
         _useFolderIcon.value = prefs.getBoolean("use_folder_icon", false)
         _customOutputFolderUri.value = prefs.getString("custom_output_folder_uri", null)
         _showManual.value = prefs.getBoolean("show_manual", true)
+        _accentTheme.value = prefs.getString("accent_theme", "violet") ?: "violet"
+        _defaultImageFormat.value = prefs.getString("default_image_format", "JPEG") ?: "JPEG"
+        _defaultImageSizeKb.value = prefs.getString("default_image_size_kb", "") ?: ""
+        _autoOpenFiles.value = prefs.getBoolean("auto_open_files", false)
+
+        // Initialize editor state with defaults
+        _imageEditorState.update {
+            it.copy(
+                outputFormat = _defaultImageFormat.value,
+                targetSizeKb = _defaultImageSizeKb.value
+            )
+        }
     }
 
     fun setThemeMode(context: Context, mode: String) {
@@ -95,6 +119,44 @@ class MainScreenViewModel : ViewModel() {
         context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
             .edit()
             .putString("theme_mode", mode)
+            .apply()
+    }
+
+    fun setAccentTheme(context: Context, theme: String) {
+        _accentTheme.value = theme
+        context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString("accent_theme", theme)
+            .apply()
+    }
+
+    fun setDefaultImageFormat(context: Context, format: String) {
+        _defaultImageFormat.value = format
+        context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString("default_image_format", format)
+            .apply()
+        if (_imageEditorState.value.selectedImageUri == null) {
+            _imageEditorState.update { it.copy(outputFormat = format) }
+        }
+    }
+
+    fun setDefaultImageSizeKb(context: Context, size: String) {
+        _defaultImageSizeKb.value = size
+        context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString("default_image_size_kb", size)
+            .apply()
+        if (_imageEditorState.value.selectedImageUri == null) {
+            _imageEditorState.update { it.copy(targetSizeKb = size) }
+        }
+    }
+
+    fun setAutoOpenFiles(context: Context, autoOpen: Boolean) {
+        _autoOpenFiles.value = autoOpen
+        context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("auto_open_files", autoOpen)
             .apply()
     }
 
@@ -143,8 +205,8 @@ class MainScreenViewModel : ViewModel() {
             .apply()
 
         val pm = context.packageManager
-        val cockatielAlias = android.content.ComponentName(context, "com.example.pdftoepub.MainActivityCockatiel")
-        val folderAlias = android.content.ComponentName(context, "com.example.pdftoepub.MainActivityFolder")
+        val cockatielAlias = android.content.ComponentName(context, "com.example.transmute.MainActivityCockatiel")
+        val folderAlias = android.content.ComponentName(context, "com.example.transmute.MainActivityFolder")
 
         if (useFolder) {
             pm.setComponentEnabledSetting(
@@ -210,7 +272,8 @@ class MainScreenViewModel : ViewModel() {
             
             runCatching {
                 // 1. Crop
-                var cropped = if (_imageEditorState.value.cropRatio == "original") {
+                val isFullCrop = left <= 0f && top <= 0f && right >= 1f && bottom >= 1f
+                var cropped = if (isFullCrop) {
                     originalBitmap
                 } else {
                     ImageHandler.cropBitmap(originalBitmap, left, top, right, bottom)
@@ -232,7 +295,7 @@ class MainScreenViewModel : ViewModel() {
                 }
 
                 // 3. Determine target file path
-                val imagesDir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "pdf2epub/images")
+                val imagesDir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Transmute/images")
                 if (!imagesDir.exists()) {
                     imagesDir.mkdirs()
                 }
@@ -253,7 +316,7 @@ class MainScreenViewModel : ViewModel() {
                 _imageEditorState.update {
                     it.copy(
                         isProcessing = false,
-                        processingResult = "Saved to: Download/pdf2epub/images/$filename (${formatFileSize(destFile.length())})",
+                        processingResult = "Saved to: Download/Transmute/images/$filename (${formatFileSize(destFile.length())})",
                         processedImageUri = Uri.fromFile(destFile)
                     )
                 }
@@ -294,7 +357,7 @@ class MainScreenViewModel : ViewModel() {
                     emptyList()
                 }
             } else {
-                val epubDir = getPublicAppDirectory(context, "epub")
+                val epubDir = getPublicAppDirectory(context, "documents")
                 (epubDir.listFiles { _, name ->
                     val n = name.lowercase()
                     n.endsWith(".epub") || n.endsWith(".pdf") || n.endsWith(".docx")
@@ -471,7 +534,7 @@ class MainScreenViewModel : ViewModel() {
                             ?: throw java.io.IOException("Failed to open output stream")
                         Pair(uri, stream)
                     } else {
-                        val epubDir = getPublicAppDirectory(context, "epub")
+                        val epubDir = getPublicAppDirectory(context, "documents")
                         val outputFile = File(epubDir, cleanName)
                         val uri = Uri.fromFile(outputFile)
                         val stream = java.io.FileOutputStream(outputFile)
@@ -558,6 +621,11 @@ class MainScreenViewModel : ViewModel() {
                                 status = "Completed",
                                 outputUri = targetUri
                             )
+                        }
+                        if (_autoOpenFiles.value) {
+                            viewModelScope.launch(Dispatchers.Main) {
+                                openOutputDocument(context, targetUri)
+                            }
                         }
                     },
                     onFailure = { throwable ->
@@ -755,7 +823,7 @@ class MainScreenViewModel : ViewModel() {
     private fun formatFileSize(sizeInBytes: Long): String {
         if (sizeInBytes <= 0) return "0 B"
         val units = arrayOf("B", "KB", "MB", "GB")
-        val digitGroups = (Math.log10(sizeInBytes.toDouble()) / Math.log10(1024.0)).toInt()
+        val digitGroups = (Math.log10(sizeInBytes.toDouble()) / Math.log10(1024.0)).toInt().coerceAtMost(units.size - 1)
         return String.format("%.1f %s", sizeInBytes / Math.pow(1024.0, digitGroups.toDouble()), units[digitGroups])
     }
 
@@ -821,7 +889,7 @@ class MainScreenViewModel : ViewModel() {
     private fun getPublicAppDirectory(context: Context, subDirName: String): File {
         return try {
             val downloadDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-            val appDir = File(downloadDir, "pdf2epub/$subDirName")
+            val appDir = File(downloadDir, "Transmute/$subDirName")
             if (!appDir.exists()) {
                 appDir.mkdirs()
             }
@@ -838,7 +906,7 @@ class MainScreenViewModel : ViewModel() {
     private fun migrateLegacyFolders(context: Context) {
         try {
             val downloadDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-            val parentDir = File(downloadDir, "pdf2epub")
+            val parentDir = File(downloadDir, "Transmute")
             if (!parentDir.exists()) return
 
             val newPdfDir = File(parentDir, "pdf")
@@ -859,5 +927,36 @@ class MainScreenViewModel : ViewModel() {
                 }
             }
         } catch (_: Exception) {}
+    }
+
+    private fun openOutputDocument(context: Context, uri: Uri) {
+        try {
+            val contentUri = if (uri.scheme == "file") {
+                val path = uri.path ?: return
+                androidx.core.content.FileProvider.getUriForFile(
+                    context,
+                    "com.example.transmute.fileprovider",
+                    File(path)
+                )
+            } else {
+                uri
+            }
+
+            val ext = uri.path?.substringAfterLast(".")?.lowercase() ?: "epub"
+            val mime = when (ext) {
+                "pdf" -> "application/pdf"
+                "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                else -> "application/epub+zip"
+            }
+
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
     }
 }

@@ -1,6 +1,6 @@
-package com.example.pdftoepub.ui.main
+package com.example.transmute.ui.main
 
-import com.example.pdftoepub.data.DataRepository
+import com.example.transmute.data.DataRepository
 import junit.framework.TestCase.assertEquals
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first

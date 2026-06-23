@@ -1,4 +1,4 @@
-package com.example.pdftoepub
+package com.example.transmute
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable

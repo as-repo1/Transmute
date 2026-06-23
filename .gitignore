@@ -4,13 +4,13 @@ build/
 /*/build/
 app/build/
 .kotlin/
-.gemini/
 
-# Local configuration files (contains local paths, SDK paths, etc. - contains secrets)
+# Local configuration files (contains local paths, SDK paths, etc.)
 local.properties
 
-# Log Files
+# Log & heap dump files
 *.log
+*.hprof
 
 # Android Studio / IntelliJ IDEA files
 .idea/
@@ -25,7 +25,14 @@ out/
 
 # Binary build outputs
 *.apk
-!release-apk/pdf2epub.apk
+!release-apk/Transmute.apk
+
+# Native build
+.externalNativeBuild/
+.cxx/
+
+# Captures (Android Studio profiler)
+/captures
 
 # System files
 .DS_Store
@@ -33,3 +40,8 @@ Thumbs.db
 
 # Code Review Graph files
 .code-review-graph/
+
+# Agent / AI config (local only)
+GEMINI.md
+.agents/
+.gemini/

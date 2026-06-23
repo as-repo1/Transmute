@@ -1,91 +1,165 @@
-# PDF to EPUB Converter (Android)
+<div align="center">
 
-An offline, high-performance Android application built with Jetpack Compose that converts PDF, plain text (TXT), and Microsoft Word (DOCX) documents into reflowable EPUB ebooks.
+# ✦ Transmute
 
----
+**Transform your documents. Effortlessly.**
 
-## Features
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-Material_3-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
+[![API](https://img.shields.io/badge/API-24%2B-brightgreen)](https://developer.android.com/about/versions/nougat)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-- 📴 **100% Offline Conversions**: All document parsing, EPUB generation, PDF creation, and Word package wrapping happen locally on-device for maximum privacy and speed.
-- 🗂 **Multi-Format Document Conversion Extensions**:
-  - **PDF to EPUB / DOCX**: Parses layout and texts page-by-page. Can compile to standard reflowable EPUB files or construct minimal compliant DOCX packages.
-  - **DOCX to EPUB / PDF**: Parses Word XML structures natively. Can bundle into chapters or draw wrapped text onto native A4 `PdfDocument` canvases.
-  - **TXT to EPUB**: Structures plain text files into clean, readable chapters.
-- 🖼 **Image Handling Suite**:
-  - **Aspect Ratio Cropping**: Visual cropper tool supporting **Original** aspect ratio (defaults to uploaded picture), preset ratios (**1:1**, **4:3**, **16:9**), and custom **Free** selection.
-  - **Target KB File Size Compression**: Binary search quality algorithm that dynamically compresses images to target constraints (e.g. `12 KB`, `200 KB`). Automatically scales down dimensions incrementally if quality reduction alone is insufficient.
-  - **Format Selector**: Exports processed images to **JPEG**, **PNG**, or **WEBP** formats.
-  - **Storage**: Automatically saves processed images to a public `Download/pdf2epub/images/` folder.
-- 🔄 **Concurrent Processing**: Converts multiple files in parallel using Kotlin Coroutines without freezing the UI.
-- 🗑 **Active Cancellation**: Allows users to cancel long-running document conversions instantly mid-process.
-- 📖 **Instruction Manual Dialog**: On first launch, a premium user instruction manual overlay pops up, detailing select/convert steps, complete with standard "Okay" and "Never show further" options.
-- ⚙️ **Settings & Customization**:
-  - **Dynamic Theme Selection**: Switch dynamically between **Light**, **Dark**, and **System** themes, updating Compose schemes instantly.
-  - **Dynamic Launcher Icon switching**: Toggle programmatically between the default custom **Cockatiel Photo icon** and a premium **Folder Vector icon** at runtime.
-  - **Custom Output Folder (SAF)**: Choose any custom output directory on your device via the Storage Access Framework (SAF).
-- 📁 **Structured Storage & Cleanup**:
-  - Automatically creates a `pdf2epub` directory in your device's public **Download** folder, containing clean `pdf` (source files), `epub` (output documents), and `images` (processed pictures) subdirectories.
-- 🔍 **Search & Metadata**:
-  - Extracts and displays metadata like file size and page/word counts.
-  - Built-in search bar to filter conversions dynamically.
-- ✏️ **File Management**: In-app option to rename both the source document and the converted output file concurrently.
-- 📨 **System Intent Integration**: Handles sharing sheet requests; you can share or open any PDF, TXT, DOCX, or Image file from other apps directly into the app (image sharing automatically opens the Image Suite tab).
+A fully offline Android app for document conversion and image processing — built with Jetpack Compose and Material 3. Convert between PDF, EPUB, DOCX, and TXT formats, crop and compress images, and do it all with a stunning glassmorphic UI. No servers, no uploads, no tracking.
+
+</div>
 
 ---
 
-## Project Structure
+## ✨ Features
+
+### 📄 Document Conversion
+
+| From → To | Details |
+|-----------|---------|
+| **PDF → EPUB** | Parses layout and text page-by-page into reflowable EPUB chapters |
+| **PDF → DOCX** | Constructs minimal compliant DOCX packages from PDF content |
+| **DOCX → EPUB** | Parses Word XML structures natively and bundles into chapters |
+| **DOCX → PDF** | Draws wrapped text onto A4 `PdfDocument` canvases |
+| **TXT → EPUB** | Structures plain text files into clean, readable chapters |
+
+All conversions run **100% on-device** — no internet required, no data leaves your phone.
+
+### 🖼 Image Suite
+
+- **Aspect Ratio Cropping** — Visual cropper with presets: Original, 1:1, 4:3, 16:9, and freeform
+- **Target KB Compression** — Binary-search quality algorithm that hits exact file-size targets (e.g. 12 KB, 200 KB), with automatic dimension scaling as a fallback
+- **Format Conversion** — Export to **JPEG**, **PNG**, or **WEBP**
+- **Auto-Save** — Processed images saved to `Download/Transmute/images/`
+
+### 🎨 Glassmorphic UI & Themes
+
+Four hand-tuned accent themes, each with frosted-glass surfaces and smooth gradients:
+
+| Theme | Palette |
+|-------|---------|
+| 💜 **Neon Violet** | Electric purples and magentas |
+| 🩵 **Oceanic Cyan** | Cool teals and deep blues |
+| 🌅 **Sunset Gold** | Warm ambers and burnt oranges |
+| 🌿 **Forest Emerald** | Rich greens and earthy tones |
+
+Supports **Light**, **Dark**, and **System** modes — all switching instantly via Compose theming.
+
+### ⚙️ Settings & Customization
+
+- **Dynamic Launcher Icon** — Toggle between a custom Cockatiel photo icon and a premium folder vector icon at runtime
+- **Custom Output Folder** — Pick any directory via the Storage Access Framework (SAF)
+- **Auto-Open** — Automatically open converted files after processing
+- **First-Launch Guide** — Instruction manual overlay with "Okay" / "Don't show again" options
+
+### 🔗 System Integration
+
+- **Share Sheets** — Share or open PDF, DOCX, TXT, or image files from any app directly into Transmute
+- **Intent Filters** — Images shared via intents automatically open in the Image Suite tab
+- **Concurrent Processing** — Convert multiple files in parallel without freezing the UI
+- **Active Cancellation** — Cancel long-running conversions instantly mid-process
+- **Search & Metadata** — Filter conversions with a built-in search bar; view file size, page counts, and word counts
+- **Rename** — Rename source and output files together, in-app
+
+---
+
+## 📸 Screenshots
+
+<!-- Add screenshots here -->
+
+---
+
+## 🛠 Tech Stack
+
+| Layer | Technology |
+|-------|------------|
+| Language | **Kotlin 2.0** |
+| UI Framework | **Jetpack Compose** with **Material 3** |
+| Architecture | **MVVM** — ViewModel + Compose state |
+| Navigation | **Navigation3** (Compose) |
+| Async | **Kotlin Coroutines** |
+| PDF Engine | **PDFBox-Android** |
+| EPUB Engine | **epublib** |
+| Storage | **Storage Access Framework (SAF)** + **DocumentFile** |
+| Min SDK | **API 24** (Android 7.0 Nougat) |
+
+---
+
+## 🏗 Project Structure
 
 ```
-pdf2epub/
+Transmute/
 ├── app/
-│   ├── src/main/
-│   │   ├── AndroidManifest.xml (Intent filters & Storage setup)
-│   │   ├── java/com/example/pdftoepub/
-│   │   │   ├── MainActivity.kt (Intent routing & Activity setup)
-│   │   │   ├── Navigation.kt (Jetpack Compose entry navigation)
-│   │   │   ├── converter/
-│   │   │   │   ├── PdfToEpubConverter.kt (Core PDFBox conversion logic)
-│   │   │   │   └── DocumentToEpubConverter.kt (TXT & DOCX native parsers)
-│   │   │   └── ui/main/
-│   │   │       ├── MainScreen.kt (Compose layouts, action cards & dialogs)
-│   │   │       └── MainScreenViewModel.kt (Conversion jobs, metadata & storage manager)
-│   │   └── res/ (Theme resources, file provider configurations & launcher icons)
+│   └── src/main/
+│       ├── AndroidManifest.xml          # Intent filters & storage config
+│       ├── java/com/example/transmute/
+│       │   ├── MainActivity.kt          # Intent routing & Activity setup
+│       │   ├── Navigation.kt            # Compose navigation graph
+│       │   ├── converter/
+│       │   │   ├── PdfToEpubConverter.kt       # Core PDFBox conversion
+│       │   │   └── DocumentToEpubConverter.kt  # TXT & DOCX parsers
+│       │   └── ui/main/
+│       │       ├── MainScreen.kt               # Compose layouts & dialogs
+│       │       └── MainScreenViewModel.kt      # Conversion jobs & state
+│       └── res/                         # Themes, icons & configurations
 ├── release-apk/
-│   └── pdf2epub.apk (Final compiled installer package)
-└── pdf2epub-debug.apk (Root level compiled debug package)
+│   └── Transmute.apk                     # Latest release build
+├── build.gradle.kts                     # Root build config
+├── settings.gradle.kts                  # Project settings
+└── gradle/                              # Gradle wrapper & version catalog
 ```
 
 ---
 
-## Build & Installation
+## 🚀 Build & Install
 
-### Requirements
-- Android SDK (API 24+)
-- JDK 17+
-- Gradle
+### Prerequisites
 
-### Commands
+- **Android SDK** (API 24+)
+- **JDK 17+**
+- **Gradle** (wrapper included)
 
-1. **Compile & Assemble Debug Build**:
-   ```bash
-   ./gradlew assembleDebug
-   ```
+### Build
 
-2. **Deploy and Run via ADB**:
-   Ensure your Android device is connected and visible under `adb devices`, then execute:
-   ```bash
-   # Copy built APK to target locations
-   cp app/build/outputs/apk/debug/app-debug.apk release-apk/pdf2epub.apk
-   cp app/build/outputs/apk/debug/app-debug.apk ./pdf2epub-debug.apk
+```bash
+./gradlew assembleDebug
+```
 
-   # Install on connected device
-   adb install -r release-apk/pdf2epub.apk
+### Deploy to Device
 
-   # Start the application
-   adb shell am start -n com.example.pdftoepub/.MainActivity
-   ```
+```bash
+# Copy the APK
+cp app/build/outputs/apk/debug/app-debug.apk release-apk/Transmute.apk
+
+# Install via ADB
+adb install -r release-apk/Transmute.apk
+
+# Launch
+adb shell am start -n com.example.transmute/.MainActivity
+```
 
 ---
 
-## License
-Created as an open-source utility for local offline reading.
+## 🤝 Contributing
+
+Contributions are welcome! Here's how to get started:
+
+1. **Fork** the repository
+2. **Create a branch** for your feature or fix:
+   ```bash
+   git checkout -b feature/your-feature-name
+   ```
+3. **Commit** your changes with clear, descriptive messages
+4. **Push** to your fork and open a **Pull Request**
+
+Please ensure your code follows the existing style and passes the Gradle build before submitting.
+
+---
+
+## 📄 License
+
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.

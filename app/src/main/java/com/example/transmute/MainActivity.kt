@@ -1,4 +1,4 @@
-package com.example.pdftoepub
+package com.example.transmute
 
 import android.content.Intent
 import android.net.Uri
@@ -15,8 +15,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.pdftoepub.theme.PDFToEPUBTheme
-import com.example.pdftoepub.ui.main.MainScreenViewModel
+import com.example.transmute.theme.TransmuteTheme
+import com.example.transmute.ui.main.MainScreenViewModel
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 
 class MainActivity : ComponentActivity() {
@@ -30,6 +30,7 @@ class MainActivity : ComponentActivity() {
     setContent {
       val viewModel: MainScreenViewModel = viewModel()
       val themeMode by viewModel.themeMode.collectAsState()
+      val accentTheme by viewModel.accentTheme.collectAsState()
 
       LaunchedEffect(Unit) {
         viewModel.loadPreferences(applicationContext)
@@ -41,7 +42,7 @@ class MainActivity : ComponentActivity() {
         else -> isSystemInDarkTheme()
       }
 
-      PDFToEPUBTheme(darkTheme = darkTheme) { 
+      TransmuteTheme(darkTheme = darkTheme, accentTheme = accentTheme) { 
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { 
           MainNavigation(pdfUri) 
         } 
@@ -55,6 +56,7 @@ class MainActivity : ComponentActivity() {
     setContent {
       val viewModel: MainScreenViewModel = viewModel()
       val themeMode by viewModel.themeMode.collectAsState()
+      val accentTheme by viewModel.accentTheme.collectAsState()
 
       LaunchedEffect(Unit) {
         viewModel.loadPreferences(applicationContext)
@@ -66,7 +68,7 @@ class MainActivity : ComponentActivity() {
         else -> isSystemInDarkTheme()
       }
 
-      PDFToEPUBTheme(darkTheme = darkTheme) { 
+      TransmuteTheme(darkTheme = darkTheme, accentTheme = accentTheme) { 
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { 
           MainNavigation(pdfUri) 
         } 

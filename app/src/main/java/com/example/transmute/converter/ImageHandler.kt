@@ -1,4 +1,4 @@
-package com.example.pdftoepub.converter
+package com.example.transmute.converter
 
 import android.graphics.Bitmap
 import java.io.ByteArrayOutputStream
